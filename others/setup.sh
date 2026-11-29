@@ -11,7 +11,7 @@ PKGS=(
 
 install_bluetooth() {
     echo "📶 Installing Bluetooth stack..."
-    sudo pacman -Syu --noconfirm --needed bluez bluez-utils blueman
+    sudo pacman -S --noconfirm --needed bluez bluez-utils blueman
     sudo systemctl enable --now bluetooth
 }
 
@@ -33,8 +33,10 @@ fi
 
 source "$HOME/.sdkman/bin/sdkman-init.sh"
 
-sdk list java | grep -q '17.0.12-oracle' || sdk install java 17.0.12-oracle
-sdk list java | grep -q '26.0.2-oracle' || sdk install java 26.0.2-oracle
+# `sdk list` shows every available version, so check the install folder instead
+for v in 17.0.12-oracle 26.0.2-oracle; do
+    [ -d "$SDKMAN_DIR/candidates/java/$v" ] || sdk install java "$v"
+done
 
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak install -y flathub com.discordapp.Discord
@@ -44,8 +46,23 @@ flatpak install -y flathub com.github.tchx84.Flatseal
 flatpak override --user --socket=wayland
 flatpak override --user --env=ELECTRON_OZONE_PLATFORM_HINT=auto
 
-killall ibus-daemon || true
+pkill -x ibus-daemon || true
+
+if ! command -v yay >/dev/null; then
+    sudo pacman -S --noconfirm --needed git base-devel
+    tmp="$(mktemp -d)"
+    git clone https://aur.archlinux.org/yay-bin.git "$tmp/yay-bin"
+    (cd "$tmp/yay-bin" && makepkg -si --noconfirm)
+    rm -rf "$tmp"
+fi
 
 yay -S --noconfirm --needed --ask 4 fcitx5-lotus-bin
 
 sudo systemctl enable --now fcitx5-lotus-server@$(whoami).service || (sudo systemd-sysusers && sudo systemctl enable --now fcitx5-lotus-server@$(whoami).service)
+
+# Desktop configs (Noctalia, kanshi) via stow. The sway desktop itself comes from the sway repo (noctalia branch).
+if [ -d "$HOME/dotfiles/noctalia" ]; then
+    stow -d "$HOME/dotfiles" -t "$HOME" noctalia kanshi \
+        || echo "stow conflict: move the existing ~/.config/noctalia or ~/.config/kanshi aside and rerun"
+    command -v noctalia >/dev/null && noctalia msg config-reload 2>/dev/null || true
+fi
